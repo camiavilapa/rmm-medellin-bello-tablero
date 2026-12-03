@@ -1,7 +1,7 @@
 """
-Tablero ENLAZA · Brigadas Integrales de Salud (MedGlobal – componente de Salud)
-Lee los datos del formulario Kobo «ENLAZA · Brigadas de salud, Servicios e Intervenciones MedGlobal»
-y se actualiza solo.
+Tablero RMM MedGlobal · Brigada de Salud Medellín y Bello 2026
+Lee los datos del formulario Kobo «RMM MedGlobal · Brigada de Salud Medellín y Bello 2026» (rmm_medellin_bello_2026)
+y se actualiza solo. Mismo modelo del tablero ENLAZA (Remedios).
 
 - Modo EN VIVO: si existen los Secrets KOBO_TOKEN y KOBO_ASSET_UID.
 - Modo DEMO: si no hay credenciales, genera datos de prueba con los códigos reales de formulario.xlsx.
@@ -29,34 +29,35 @@ import streamlit.components.v1 as components
 # ============================================================================
 # CONFIGURACIÓN
 # ============================================================================
-st.set_page_config(page_title="ENLAZA · Brigadas Integrales de Salud", page_icon="🩺", layout="wide")
+st.set_page_config(page_title="RMM MedGlobal · Brigada de Salud Medellín y Bello", page_icon="🩺", layout="wide")
 
 MINUTOS_ACTUALIZACION = 10          # cada cuántos minutos se vuelven a pedir datos a Kobo
 BASE = Path(__file__).parent
 XLSFORM = BASE / "formulario.xlsx"
-LOGOS = BASE / "enlaza_logos.png"   # banner ENLAZA · HI · MedGlobal · FHC
+LOGOS = BASE / "medglobal_logo.png"   # logo MedGlobal del encabezado
 IDIOMA_INICIAL = "es"               # "es" = español · "en" = inglés
 
 # VERSIÓN PÚBLICA: True = sin comentarios textuales de PQR ni detalle de casos individuales.
 # Cambia a False SOLO si el tablero es privado (Streamlit → Settings → Sharing → Only specific people).
 VERSION_PUBLICA = True
 
-# Metas del componente de Salud (propuesta CBPF-COL-26-R-INGO-NSFT-41176)
-METAS = {
-    "personas": 27458,      # personas alcanzadas (sección 4 OneGMS)
-    "atenciones": 50672,    # 1.1.7 consultas / atenciones de APS
-    "remitidos": 4377,      # 1.1.2 personas remitidas
-    "pcd": 1922,            # personas con discapacidad
-    "ssr": 529,             # mujeres con al menos un servicio de SSR
+# Metas de la brigada (opcional). Si se dejan vacías ({}), la sección «Avance frente a metas» no se muestra.
+# Ejemplo: METAS = {"personas": 600, "atenciones": 1500, "remitidos": 60, "pcd": 30, "ssr": 80}
+METAS = {}
+
+# Nombres cortos para municipio y sede (en el formulario de Medellín el municipio es un cálculo y no trae etiqueta)
+NOMBRES_FIJOS = {
+    "municipio": {"bello": "Bello", "medellin": "Medellín"},
+    "sede": {"bello_nueva_jerusalen": "Nueva Jerusalén (Bello)", "medellin_villatina": "Villatina (Medellín)"},
 }
 
-# Colores institucionales ENLAZA
-NAVY = "#0B4870"
-NAVY_OSC = "#06324F"
-TEAL = "#0E9AA7"
-TEAL_OSC = "#0A7680"
+# Colores institucionales MedGlobal (azul del logo y azul oscuro del texto)
+NAVY = "#1F2A5C"
+NAVY_OSC = "#15143F"
+TEAL = "#5470AC"
+TEAL_OSC = "#3E5690"
 AZUL = "#2E77AE"
-AZUL_CLARO = "#9CC3E0"
+AZUL_CLARO = "#A9BBE0"
 GRIS = "#C9D2DB"
 AMBAR = "#E3A33B"
 ROJO = "#D9534F"
@@ -156,7 +157,8 @@ def datos_demo(n=540, semilla=7):
     """Datos inventados con los códigos reales del formulario, solo para probar el tablero."""
     rng = np.random.default_rng(semilla)
     et = etiquetas_desde_xlsform(XLSFORM)["es"]
-    dias = ["2026-11-30", "2026-12-01", "2026-12-02"]
+    dias = ["2026-12-03", "2026-12-04"]
+    sede_dia = {"2026-12-03": ("bello", "bello_nueva_jerusalen", "05088"), "2026-12-04": ("medellin", "medellin_villatina", "05001")}
     cods = lambda var, sin=(): [c for c in et.get(var, {}) if c not in sin]
     frec = ["fiebre", "tos", "dolor_cabeza", "dolor_abdominal", "dolor_musculo", "renovacion_formula", "diarrea",
             "erupcion_cutanea", "dolor_articular", "sintomas_urinarios", "dolor_garganta"]
@@ -176,7 +178,8 @@ def datos_demo(n=540, semilla=7):
     ecografista, interpretes, registro = "prof_eco", ["int_1", "int_2", "int_3", "int_4"], "reg_1"
     filas = []
     for i in range(n):
-        dia = rng.choice(dias, p=[0.37, 0.36, 0.27])
+        dia = rng.choice(dias, p=[0.52, 0.48])
+        muni, sede, divi = sede_dia[dia]
         sexo = "f" if rng.random() < 0.64 else "m"
         edad = int(np.clip(rng.gamma(1.4, 24), 0, 94))
         grupo = ("w" if edad >= 18 else "g") if sexo == "f" else ("m" if edad >= 18 else "b")
@@ -187,7 +190,7 @@ def datos_demo(n=540, semilla=7):
             doc = "ti"
         else:
             doc = rng.choice(["cc", "ppt", "doc_ven", "sin_doc"], p=[0.88, 0.06, 0.04, 0.02])
-        clave = f"D-{10_000_000 + i}" if consent == "si" and doc != "sin_doc" else f"F-05604-{dia[2:].replace('-', '')}-{i % 999 + 1}"
+        clave = f"D-{10_000_000 + i}" if consent == "si" and doc != "sin_doc" else f"F-{divi}-{dia[2:].replace('-', '')}-{i % 999 + 1}"
         prin = rng.choice(["desp", "refu", "migr", "reto", "victima", "acog", "otra", "ninguna"],
                           p=[0.28, 0.02, 0.06, 0.01, 0.13, 0.20, 0.25, 0.05])
         pob = prin + (" victima" if prin == "desp" and rng.random() < 0.5 else "")
@@ -195,12 +198,12 @@ def datos_demo(n=540, semilla=7):
         gest = "si" if mef and rng.random() < 0.09 else ("no" if mef else np.nan)
         lact = ("si" if rng.random() < 0.08 else "no") if mef and gest != "si" else np.nan
         pcd = "si" if rng.random() < (0.12 if edad >= 60 else 0.04) else "no"
-        base = dict(fecha_actividad=dia, departamento="antioquia", municipio="remedios", sede="cs_la_cruzada",
-                    clave_paciente=clave, divipola="05604")
+        base = dict(fecha_actividad=dia, departamento="antioquia", municipio=muni, sede=sede,
+                    clave_paciente=clave, divipola=divi)
         filas.append({**base, "tipo_registro": "basico", "cargo": "aux_datos", "registrador": registro, "consentimiento": consent,
                       "tipo_documento": doc, "sexo": sexo, "edad": edad, "grupo": grupo,
                       "pais_origen": "venezuela" if doc in ("ppt", "doc_ven") else "colombia",
-                      "residencia": "remedios" if rng.random() < 0.93 else "otro", "poblacion": pob,
+                      "residencia": muni if rng.random() < 0.85 else "itagui", "poblacion": pob,
                       "poblacion_principal": prin,
                       "etnia": rng.choice(["ninguna", "afro", "indigena", "rrom", "no_responde"], p=[0.84, 0.1, 0.04, 0.005, 0.015]),
                       "afiliacion": "si" if rng.random() < 0.83 else "no", "gestante": gest, "lactante": lact,
@@ -307,7 +310,7 @@ st.markdown(f"""
   .mg-logo {{ background:#fff; border-radius:10px; padding:8px 14px; display:flex; align-items:center; }}
   .mg-logo img {{ height:56px; }}
   .mg-htext {{ flex:1; min-width:260px; color:#fff; }}
-  .mg-htext .k {{ color:#8FD6DC; font-size:0.78rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }}
+  .mg-htext .k {{ color:#B9C8EA; font-size:0.78rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }}
   .mg-htext h1 {{ color:#fff; font-size:1.75rem; margin:2px 0 0 0; padding:0; line-height:1.2; font-weight:700; }}
   .mg-htext p {{ color:#D3E2EE; margin:5px 0 0 0; font-size:0.9rem; }}
   .mg-badges {{ display:flex; flex-direction:column; gap:6px; }}
@@ -431,7 +434,9 @@ def barras_html(d, clase="", vacio="—"):
 
 
 def meta(titulo, valor, objetivo, detalle=""):
-    p = min(valor / objetivo, 1) if objetivo else 0
+    if not objetivo:
+        return
+    p = min(valor / objetivo, 1)
     st.markdown(f"<div class='mg-goal'><div class='h'><span>{esc(titulo)}</span>"
                 f"<span><b>{valor:,}</b> / {objetivo:,} · <b>{valor / objetivo:.1%}</b></span></div>"
                 f"<div class='t'><div class='f' style='width:{100 * p:.1f}%'></div></div>"
@@ -585,6 +590,8 @@ ALIAS = {"poblacion_principal": "poblacion"}   # variables calculadas que usan l
 
 
 def etq(var, codigo):
+    if codigo in NOMBRES_FIJOS.get(var, {}):
+        return NOMBRES_FIJOS[var][codigo]
     t = str(ET.get(ALIAS.get(var, var), {}).get(codigo, codigo))
     m = re.match(r"^(?:Medicamentos recetados|Prescribed medications?)\s*\((.*)\)\s*$", t, re.I)
     return m.group(1)[:1].upper() + m.group(1)[1:] if m else t
@@ -672,7 +679,7 @@ with st.sidebar:
 logo_html = ""
 if LOGOS.exists():
     b64 = base64.b64encode(LOGOS.read_bytes()).decode()
-    logo_html = f"<div class='mg-logo'><img src='data:image/png;base64,{b64}' alt='ENLAZA · HI · MedGlobal · FHC'></div>"
+    logo_html = f"<div class='mg-logo'><img src='data:image/png;base64,{b64}' alt='MedGlobal'></div>"
 MESES = {"es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
          "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]}
 
@@ -692,9 +699,9 @@ st.markdown(f"""
 <div class='mg-header'>
   {logo_html}
   <div class='mg-htext'>
-    <div class='k'>{L('Proyecto ENLAZA · Componente de Salud', 'ENLAZA Project · Health Component')}</div>
-    <h1>{L('Brigadas Integrales de Salud', 'Integrated Health Brigades')}</h1>
-    <p>{L('Modelo de Respuesta Humanitaria Participativa e Inclusiva', 'Participatory and Inclusive Humanitarian Response Model')}
+    <div class='k'>{L('MedGlobal · Misiones Médicas de Resiliencia (RMM)', 'MedGlobal · Resiliency Medical Missions (RMM)')}</div>
+    <h1>{L('Brigada de Salud · Medellín y Bello', 'Health Brigade · Medellín and Bello')}</h1>
+    <p>{L('Tablero de monitoreo en tiempo real', 'Real-time monitoring dashboard')}
        {("· " + esc(lugares) + " · " + esc(rango)) if rango else ""}</p>
   </div>
   <div class='mg-badges'>
@@ -850,7 +857,7 @@ def lista(dfc, k=3):
 
 
 def por_grupo(claves):
-    """Desagregación OneGMS (mujeres, niñas, hombres, niños) de un conjunto de pacientes."""
+    """Desagregación por sexo y edad (mujeres, niñas, hombres, niños) de un conjunto de pacientes."""
     g = P[P["clave_paciente"].isin(claves)]["grupo"].value_counts()
     v = [int(g.get(k, 0)) for k in ("w", "g", "m", "b")]
     return v + [sum(v)]
@@ -878,9 +885,9 @@ with c1:
     subtitulo(L("Categoría poblacional (principal)", "Population category (main)"))
     barras_html(conteo(P, "poblacion_principal", orden=list(ET.get("poblacion", {}).keys())))
     nota(L(f"Personas desplazadas: {desplazados} · víctimas del conflicto: {victimas} · refugiadas o migrantes: {migrantes}. "
-           "Una persona puede tener varias categorías; para OneGMS se usa la principal.",
+           "Una persona puede tener varias categorías; en el reporte se usa la principal.",
            f"Displaced: {desplazados} · conflict victims: {victimas} · refugees or migrants: {migrantes}. "
-           "A person may have several categories; OneGMS uses the main one."))
+           "A person may have several categories; the report uses the main one."))
 with c2:
     subtitulo(L("Pertenencia étnica", "Ethnicity"))
     barras_html(conteo(P, "etnia", orden=list(ET.get("etnia", {}).keys())), clase="teal")
@@ -894,22 +901,23 @@ with c2:
            f"{int((P['pais_origen'].notna() & (P['pais_origen'] != 'colombia')).sum())}."))
 
 # ============================================================================
-# 2. AVANCE FRENTE A METAS
+# 2. AVANCE FRENTE A METAS (solo si se definen METAS)
 # ============================================================================
-seccion(L("Avance frente a las metas del proyecto", "Progress against project targets"))
-c1, c2 = st.columns(2, gap="large")
-with c1:
-    meta(L("Personas atendidas", "People reached"), N, METAS["personas"], L("Personas únicas · sección 4 OneGMS", "Unique people · OneGMS section 4"))
-    meta(L("Atenciones en salud", "Health services delivered"), total_atenciones, METAS["atenciones"],
-         L("Indicador 1.1.7 · cada servicio cuenta como una atención", "Indicator 1.1.7 · each service counts as one"))
-    meta(L("Personas remitidas", "People referred"), remitidos_p, METAS["remitidos"], L("Indicador 1.1.2", "Indicator 1.1.2"))
-with c2:
-    meta(L("Personas con discapacidad", "People with disabilities"), con_disc, METAS["pcd"],
-         L("Grupo de Washington (≥18) y funcionalidad (<18)", "Washington Group (≥18) and functioning (<18)"))
-    meta(L("Mujeres con algún servicio de SSR", "Women with any SRH service"), mujeres_ssr, METAS["ssr"],
-         L("Meta interna de salud sexual y reproductiva", "Internal sexual & reproductive health target"))
-    nota(L("Metas del componente de Salud para todo el proyecto (oct-2026 a sep-2027). El avance se calcula con los filtros aplicados.",
-           "Health component targets for the whole project (Oct 2026–Sep 2027). Progress reflects the filters applied."))
+if METAS:
+    seccion(L("Avance frente a las metas del proyecto", "Progress against project targets"))
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        meta(L("Personas atendidas", "People reached"), N, METAS.get("personas", 0), L("Personas únicas", "Unique people"))
+        meta(L("Atenciones en salud", "Health services delivered"), total_atenciones, METAS.get("atenciones", 0),
+             L("Cada servicio cuenta como una atención", "Each service counts as one"))
+        meta(L("Personas remitidas", "People referred"), remitidos_p, METAS.get("remitidos", 0), L("Personas únicas remitidas", "Unique people referred"))
+    with c2:
+        meta(L("Personas con discapacidad", "People with disabilities"), con_disc, METAS.get("pcd", 0),
+             L("Grupo de Washington (≥18) y funcionalidad (<18)", "Washington Group (≥18) and functioning (<18)"))
+        meta(L("Mujeres con algún servicio de SSR", "Women with any SRH service"), mujeres_ssr, METAS.get("ssr", 0),
+             L("Salud sexual y reproductiva", "Sexual & reproductive health"))
+        nota(L("Metas de la brigada. El avance se calcula con los filtros aplicados.",
+               "Brigade targets. Progress reflects the filters applied."))
 
 # ============================================================================
 # 3. RESUMEN EJECUTIVO
@@ -939,8 +947,8 @@ hallazgos.append(L(f"<b>Salud sexual y reproductiva:</b> {mef_ssr} de {len(mef)}
                    f"recibieron algún servicio; {gestantes} gestantes y {lactantes} lactantes atendidas.",
                    f"<b>Sexual & reproductive health:</b> {mef_ssr} of {len(mef)} women of reproductive age ({pct(mef_ssr, len(mef))}) "
                    f"received a service; {gestantes} pregnant and {lactantes} breastfeeding women seen."))
-hallazgos.append(L(f"<b>{remitidos_p} pacientes remitidos ({pct(remitidos_p, N)})</b> fuera de la brigada; {ruta_hi} con activación de la ruta de protección (HI).",
-                   f"<b>{remitidos_p} patients referred ({pct(remitidos_p, N)})</b> outside the brigade; {ruta_hi} with protection pathway (HI) activated."))
+hallazgos.append(L(f"<b>{remitidos_p} pacientes remitidos ({pct(remitidos_p, N)})</b> fuera de la brigada; {ruta_hi} con activación de la ruta de protección.",
+                   f"<b>{remitidos_p} patients referred ({pct(remitidos_p, N)})</b> outside the brigade; {ruta_hi} with protection pathway activated."))
 if eno_tab:
     hallazgos.append(L(f"Vigilancia en salud pública: <b>{len(reactivos_reg)} pacientes con resultado reactivo</b> en eventos de notificación "
                        f"obligatoria; {notificados} notificados a SIVIGILA.",
@@ -956,7 +964,7 @@ tabla(["#", L("Hallazgo clave (generado automáticamente desde Kobo)", "Key find
 # ============================================================================
 # 4. ATENCIONES EN SALUD
 # ============================================================================
-seccion(L("Atenciones en salud (indicador 1.1.7)", "Health services (indicator 1.1.7)"))
+seccion(L("Atenciones en salud", "Health services"))
 kpis([(miles(total_atenciones), L("Total de atenciones", "Total services")),
       (f"{prom_atenciones:.1f}", L("Atenciones por paciente", "Services per patient")),
       (int((por_paciente >= 3).sum()), L("Pacientes con 3 o más", "Patients with 3+")),
@@ -1105,10 +1113,10 @@ else:
 # ============================================================================
 # 9. REMISIONES
 # ============================================================================
-seccion(L("Remisiones fuera de la brigada (indicador 1.1.2)", "Referrals outside the brigade (indicator 1.1.2)"))
+seccion(L("Remisiones fuera de la brigada", "Referrals outside the brigade"))
 kpis([(remitidos_p, L("Pacientes remitidos", "Patients referred")), (pct(remitidos_p, N), L("% de pacientes", "% of patients")),
       (int((A["ref_prioridad"] == "urgente").sum()), L("Remisiones urgentes", "Urgent referrals")),
-      (ruta_hi, L("Con ruta de protección (HI)", "With protection pathway (HI)"))], primero=1)
+      (ruta_hi, L("Con ruta de protección", "With protection pathway"))], primero=1)
 c1, c2 = st.columns([1.2, 1], gap="large")
 with c1:
     subtitulo(L("Servicio de destino", "Destination service"))
@@ -1134,28 +1142,28 @@ with c2:
     subtitulo(L("Peticiones, quejas, reclamos, sugerencias y felicitaciones", "Requests, complaints, suggestions and compliments"))
     barras_html(conteo(A, "pqr_tipo", orden=list(ET.get("pqr_tipo", {}).keys())), clase="teal",
                 vacio=L("Sin comentarios registrados.", "No feedback recorded."))
-    nota(L(f"{pqr_n} pacientes dejaron un comentario. El texto se gestiona en el sistema de PQR del proyecto"
+    nota(L(f"{pqr_n} pacientes dejaron un comentario. El texto se gestiona en el sistema de PQR de MedGlobal"
            + ("" if not VERSION_PUBLICA else " y no se muestra en la versión pública") + ".",
-           f"{pqr_n} patients left feedback. The text is handled through the project's feedback system"
+           f"{pqr_n} patients left feedback. The text is handled through MedGlobal's feedback system"
            + ("" if not VERSION_PUBLICA else " and is not shown in the public version") + "."))
 
 # ============================================================================
-# 11. DESAGREGACIÓN ONEGMS E INDICADORES
+# 11. DESAGREGACIÓN POR SEXO Y EDAD
 # ============================================================================
-seccion(L("Desagregación para OneGMS", "OneGMS disaggregation"))
+seccion(L("Desagregación por sexo y edad", "Disaggregation by sex and age"))
 todos = P["clave_paciente"]
 filas = [
     [L("Personas atendidas", "People reached")] + por_grupo(todos),
     [L("Personas con discapacidad", "People with disabilities")] + por_grupo(P.loc[P["pcd"] == "si", "clave_paciente"]),
-    [L("Personas remitidas (1.1.2)", "People referred (1.1.2)")] + por_grupo(A.loc[A["remitido"] == "si", "clave_paciente"]),
+    [L("Personas remitidas", "People referred")] + por_grupo(A.loc[A["remitido"] == "si", "clave_paciente"]),
     [L("Personas con algún servicio de SSR", "People with any SRH service")] + por_grupo(con_ssr),
 ]
 tabla([L("Indicador", "Indicator"), L("Mujeres ≥18", "Women ≥18"), L("Niñas <18", "Girls <18"), L("Hombres ≥18", "Men ≥18"),
        L("Niños <18", "Boys <18"), "Total"], filas)
-nota(L("Personas únicas según el registro básico de cada paciente. Las atenciones (1.1.7) se reportan como total, sin desagregación.",
-       "Unique people from each patient's basic registration. Services (1.1.7) are reported as a total, without disaggregation."))
+nota(L("Personas únicas según el registro básico de cada paciente. Las atenciones se reportan como total, sin desagregación.",
+       "Unique people from each patient's basic registration. Services are reported as a total, without disaggregation."))
 
-subseccion(L("Personas atendidas por categoría poblacional (sección 4 OneGMS)", "People reached by population category (OneGMS section 4)"))
+subseccion(L("Personas atendidas por categoría poblacional", "People reached by population category"))
 cat_rows = []
 for c in ET.get("poblacion", {}):
     claves = P.loc[P["poblacion_principal"] == c, "clave_paciente"]
@@ -1223,7 +1231,7 @@ tabla([L("Indicador", "Indicator"), L("Valor", "Value"), L("Denominador", "Denom
       [[a, miles(b), c if isinstance(c, str) else miles(c), d] for a, b, c, d in ind])
 
 st.markdown(f"""<div class='mg-footer'>
-  <span>ENLAZA · Brigadas Integrales de Salud · MedGlobal – HI – FHC · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
+  <span>MedGlobal · RMM Brigada de Salud Medellín y Bello · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
   <span>{L('Generado automáticamente desde Kobo', 'Auto-generated from Kobo data')} ·
         {L('Versión pública — sin datos personales', 'Public version — no personal data') if VERSION_PUBLICA else L('Uso interno · Confidencial', 'Internal use · Confidential')}</span>
 </div>""", unsafe_allow_html=True)
