@@ -1,0 +1,5 @@
+# Nunca subir credenciales ni datos
+.streamlit/secrets.toml
+*.csv
+__pycache__/
+.venv/
