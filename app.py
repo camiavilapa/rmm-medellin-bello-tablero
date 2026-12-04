@@ -991,6 +991,49 @@ if n_dias > 1:
     tendencia([fecha_corta(pd.Timestamp(d)) for d in dias_x],
               [(L("Pacientes", "Patients"), pac_d.tolist()), (L("Atenciones", "Services"), at_d.tolist())], [TEAL, NAVY])
 
+# --- Atenciones por estación: pacientes que pasaron por cada estación y atenciones que prestó
+subtitulo(L("Atenciones por estación", "Services by station"))
+T = {k: np.asarray(v, dtype=float) for k, _, v in TIPOS if k != "triaje"}
+
+
+def _nombre_est(c):
+    return re.sub(r"\s*\(.*\)\s*$", "", etq("estaciones", c))
+
+
+est_filas = [(L("Admisión y triaje", "Intake and triage"), N, N)]
+ayudas = T["lab"] + T["ekg"] + T["med"] + T["ssr"] + T["rad"]
+for cod, at in [("medicina", T["medicina"]), ("especialista", T["especialista"]),
+                ("_ayudas", ayudas), ("enfermeria", T["enf"]), ("pocus", T["pocus"]), ("psicologia", T["psi"]),
+                ("odontologia", T["odo"]), ("nutricion", T["nut"]), ("fisioterapia", T["fis"]),
+                ("vacunacion", T["vac"]), ("educacion", T["edu"])]:
+    if cod == "_ayudas":
+        m = ayudas > 0
+        nombre = L("Pruebas, medicamentos y SSR (durante la consulta)", "Tests, medications and SRH (during consultation)")
+    else:
+        m = np.asarray(tiene(A, "estaciones", cod))
+        nombre = _nombre_est(cod)
+    pac = A.loc[m, "clave_paciente"].nunique()
+    if pac:
+        est_filas.append((nombre, pac, int(at[m].sum())))
+eno_pac = A.loc[tiene(A, "estaciones", "eno"), "clave_paciente"].nunique()
+c1, c2 = st.columns([1.3, 1], gap="large")
+with c1:
+    tabla([L("Estación", "Station"), L("Pacientes", "Patients"), L("Atenciones", "Services"),
+           L("Atenciones por paciente", "Services per patient"), L("% del total", "% of total")],
+          [[e, miles(p), miles(a), f"{a / p:.1f}" if p else "—", pct(a, total_atenciones)] for e, p, a in est_filas],
+          total=["TOTAL", miles(N), miles(total_atenciones), f"{prom_atenciones:.1f}", "100%"])
+with c2:
+    barras_html(pd.DataFrame({"categoria": [e for e, _, _ in est_filas], "n": [a for _, _, a in est_filas]})
+                .sort_values("n", ascending=False), clase="teal")
+nota(L("<b>Pacientes</b> = personas distintas que pasaron por la estación. <b>Atenciones</b> = servicios que prestó la estación "
+       "(cada especialidad, prueba, entrega de medicamentos o procedimiento cuenta como una). Las pruebas, medicamentos y "
+       "servicios de SSR registrados en la consulta se muestran en su propia fila"
+       + (f". La estación de SIVIGILA ({eno_pac} pacientes) no suma atenciones: sus pruebas ya se cuentan en laboratorio." if eno_pac else "."),
+       "<b>Patients</b> = distinct people who went through the station. <b>Services</b> = services the station delivered "
+       "(each specialty, test, medication dispensing or procedure counts as one). Tests, medications and SRH services "
+       "recorded during the consultation are shown in their own row"
+       + (f". The SIVIGILA station ({eno_pac} patients) adds no services: its tests are already counted under laboratory." if eno_pac else ".")))
+
 # ============================================================================
 # 5. ATENCIÓN CLÍNICA
 # ============================================================================
