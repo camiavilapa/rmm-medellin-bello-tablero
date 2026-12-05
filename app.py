@@ -33,7 +33,10 @@ st.set_page_config(page_title="RMM MedGlobal · Brigada de Salud Medellín y Bel
 
 MINUTOS_ACTUALIZACION = 10          # cada cuántos minutos se vuelven a pedir datos a Kobo
 BASE = Path(__file__).parent
-XLSFORM = BASE / "formulario.xlsx"
+XLSFORM = BASE / "formulario.xlsx"                 # RMM Medellín y Bello
+XLSFORM_ENLAZA = BASE / "formulario_enlaza.xlsx"   # ENLAZA Remedios
+ARCHIVO_FINAL = BASE / "datos_finales.csv.gz"      # base final unificada y sin datos personales
+FECHA_CIERRE = "5/12/2026"
 LOGOS = BASE / "medglobal_logo.png"   # logo MedGlobal del encabezado
 IDIOMA_INICIAL = "es"               # "es" = español · "en" = inglés
 
@@ -47,8 +50,9 @@ METAS = {}
 
 # Nombres cortos para municipio y sede (en el formulario de Medellín el municipio es un cálculo y no trae etiqueta)
 NOMBRES_FIJOS = {
-    "municipio": {"bello": "Bello", "medellin": "Medellín"},
-    "sede": {"bello_nueva_jerusalen": "Nueva Jerusalén (Bello)", "medellin_villatina": "Villatina (Medellín)"},
+    "municipio": {"remedios": "Remedios", "bello": "Bello", "medellin": "Medellín"},
+    "sede": {"cs_la_cruzada": "La Cruzada (Remedios)", "bello_nueva_jerusalen": "Nueva Jerusalén (Bello)",
+             "medellin_villatina": "Villatina (Medellín)"},
 }
 
 # Colores institucionales MedGlobal (azul del logo y azul oscuro del texto)
@@ -85,7 +89,8 @@ def secreto(nombre, defecto=None):
 TOKEN = secreto("KOBO_TOKEN")
 ASSET_UID = secreto("KOBO_ASSET_UID")
 SERVIDOR = secreto("KOBO_SERVER", "https://kf.kobotoolbox.org").rstrip("/")
-MODO_DEMO = not (TOKEN and ASSET_UID)
+MODO_FINAL = ARCHIVO_FINAL.exists()
+MODO_DEMO = not MODO_FINAL and not (TOKEN and ASSET_UID)
 
 
 # ============================================================================
@@ -109,6 +114,18 @@ def etiquetas_desde_xlsform(ruta):
             por_lista.setdefault(r["list_name"], {})[str(r["name"])] = r[col]
         salida[idioma] = {v: por_lista.get(l, {}) for v, l in var_a_lista.items()}
     return salida
+
+
+@st.cache_data(show_spinner=False)
+def etiquetas_unidas():
+    """Etiquetas de los dos formularios (RMM tiene prioridad; ENLAZA completa lo que falte)."""
+    a, b = etiquetas_desde_xlsform(XLSFORM), etiquetas_desde_xlsform(XLSFORM_ENLAZA)
+    return {i: {v: {**b[i].get(v, {}), **a[i].get(v, {})} for v in set(a[i]) | set(b[i])} for i in a}
+
+
+@st.cache_data(show_spinner="Cargando la base final…")
+def datos_finales():
+    return pd.read_csv(ARCHIVO_FINAL, dtype=str, keep_default_na=True)
 
 
 @st.cache_data(ttl=MINUTOS_ACTUALIZACION * 60, show_spinner=False)
@@ -519,13 +536,17 @@ with st.sidebar:
 L = (lambda es, en: es) if idioma == "es" else (lambda es, en: en)
 
 with st.sidebar:
-    if st.button(L("🔄 Actualizar ahora", "🔄 Refresh now")):
-        st.cache_data.clear()
-        st.rerun()
-    st.caption(L(f"La página se actualiza sola cada {MINUTOS_ACTUALIZACION} min.",
-                 f"The page refreshes automatically every {MINUTOS_ACTUALIZACION} min.") + "  \n" +
-               L("Última actualización: ", "Last update: ") +
-               f"{datetime.now(ZoneInfo('America/Bogota')):%d/%m/%Y %H:%M} " + L("(hora Colombia)", "(Colombia time)"))
+    if MODO_FINAL:
+        st.caption(L(f"**Informe final.** Base cerrada el {FECHA_CIERRE}: Remedios (ENLAZA) + Bello y Medellín (RMM).",
+                     f"**Final report.** Database closed on {FECHA_CIERRE}: Remedios (ENLAZA) + Bello and Medellín (RMM)."))
+    else:
+        if st.button(L("🔄 Actualizar ahora", "🔄 Refresh now")):
+            st.cache_data.clear()
+            st.rerun()
+        st.caption(L(f"La página se actualiza sola cada {MINUTOS_ACTUALIZACION} min.",
+                     f"The page refreshes automatically every {MINUTOS_ACTUALIZACION} min.") + "  \n" +
+                   L("Última actualización: ", "Last update: ") +
+                   f"{datetime.now(ZoneInfo('America/Bogota')):%d/%m/%Y %H:%M} " + L("(hora Colombia)", "(Colombia time)"))
 
 st.session_state["ultimo_refresco"] = time.time()
 st.session_state["_n_dona"] = 0
@@ -538,7 +559,8 @@ def _vigilante_refresco():
         st.rerun()
 
 
-_vigilante_refresco()
+if not MODO_FINAL:
+    _vigilante_refresco()
 
 with st.sidebar:
     st.divider()
@@ -557,7 +579,10 @@ with st.sidebar:
 # CARGA Y PREPARACIÓN
 # ============================================================================
 try:
-    if MODO_DEMO:
+    if MODO_FINAL:
+        df = datos_finales()
+        ET = etiquetas_unidas()[idioma]
+    elif MODO_DEMO:
         df = datos_demo()
         ET = etiquetas_desde_xlsform(XLSFORM)[idioma]
     else:
@@ -702,18 +727,18 @@ rango, n_dias = "", fechas.dt.date.nunique()
 if not fechas.empty:
     a, b = fechas.min(), fechas.max()
     rango = f"{fecha_corta(a)}, {a.year}" if a.date() == b.date() else f"{fecha_corta(a)}–{fecha_corta(b)}, {b.year}"
-lugares = ", ".join(etq("municipio", m) for m in sorted(f["municipio"].dropna().unique())) or "—"
+lugares = ", ".join(etq("municipio", m) for m in f.groupby("municipio")["fecha_actividad"].min().sort_values().index) or "—"
 st.markdown(f"""
 <div class='mg-header'>
   {logo_html}
   <div class='mg-htext'>
-    <div class='k'>{L('MedGlobal · Misiones Médicas de Resiliencia (RMM)', 'MedGlobal · Resiliency Medical Missions (RMM)')}</div>
-    <h1>{L('Brigada de Salud · Medellín y Bello', 'Health Brigade · Medellín and Bello')}</h1>
-    <p>{L('Tablero de monitoreo en tiempo real', 'Real-time monitoring dashboard')}
+    <div class='k'>{L('MedGlobal · Brigadas de salud en Antioquia · ENLAZA y RMM', 'MedGlobal · Health brigades in Antioquia · ENLAZA and RMM') if MODO_FINAL else L('MedGlobal · Misiones Médicas de Resiliencia (RMM)', 'MedGlobal · Resiliency Medical Missions (RMM)')}</div>
+    <h1>{L('Brigadas de Salud · Remedios, Bello y Medellín', 'Health Brigades · Remedios, Bello and Medellín') if MODO_FINAL else L('Brigada de Salud · Medellín y Bello', 'Health Brigade · Medellín and Bello')}</h1>
+    <p>{L('Informe final de la semana', 'Final weekly report') if MODO_FINAL else L('Tablero de monitoreo en tiempo real', 'Real-time monitoring dashboard')}
        {("· " + esc(lugares) + " · " + esc(rango)) if rango else ""}</p>
   </div>
   <div class='mg-badges'>
-    <span class='mg-badge'>{L('Datos en vivo · Kobo', 'Live data · Kobo')}</span>
+    <span class='mg-badge'>{L('Datos finales · cierre ' + FECHA_CIERRE, 'Final data · closed ' + FECHA_CIERRE) if MODO_FINAL else L('Datos en vivo · Kobo', 'Live data · Kobo')}</span>
     <span class='mg-badge'>{L('Versión pública' if VERSION_PUBLICA else 'Confidencial · Uso interno', 'Public version' if VERSION_PUBLICA else 'Confidential · Internal use')}</span>
   </div>
 </div>""", unsafe_allow_html=True)
@@ -740,7 +765,7 @@ if N == 0:
                      "registration: complete it first, then the clinical record with the same ID or ticket."))
     st.stop()
 
-primer_dia = f.groupby("sede")["fecha_actividad"].min()
+primer_dia = f.groupby("sede")["fecha_actividad"].min().sort_values()
 chips = "".join(f"<span class='mg-chip'>{esc(etq('sede', s))} · {fecha_corta(d)}</span>" for s, d in primer_dia.items() if pd.notna(d))
 st.markdown(f"<div class='mg-banner'><b>{L('REPORTE CONSOLIDADO', 'CONSOLIDATED REPORT')}</b> — {n_dias} "
             f"{L('día(s) de brigada', 'brigade day(s)')} · {miles(N)} {L('pacientes', 'patients')} · "
@@ -814,7 +839,7 @@ con_pdx = int((n_items(consulta, "pruebas_dx", NO) > 0).sum())
 
 # --- Pasaporte de Salud (pacientes con condición crónica)
 PAS_ORDEN = ["entregado_hoy", "presento_previo", "tiene_no_trajo", "no_recibio"]
-PAS_CORTO = {"entregado_hoy": L("Lo recibió hoy (primera vez)", "Received it today (first time)"),
+PAS_CORTO = {"entregado_hoy": L("Lo recibió en la brigada (primera vez)", "Received it at the brigade (first time)"),
              "presento_previo": L("Presentó su pasaporte", "Showed their passport"),
              "tiene_no_trajo": L("Lo tiene, pero no lo trajo", "Has it but did not bring it"),
              "no_recibio": L("No lo tiene y no lo recibió", "Does not have it and did not receive it")}
@@ -1057,8 +1082,8 @@ with c2:
 seccion(L("Pasaporte de Salud · pacientes con condición crónica", "Health Passport · patients with a chronic condition"), "teal")
 if n_cron:
     kpis([(n_cron, L("Pacientes crónicos", "Chronic patients")),
-          (pct(con_pas, n_cron), L("Tienen pasaporte (incluye los de hoy)", "Have a passport (incl. today's)")),
-          (pas_n["entregado_hoy"], L("Entregados hoy", "Given out today")),
+          (pct(con_pas, n_cron), L("Tienen pasaporte (incluye los entregados)", "Have a passport (incl. those given out)")),
+          (pas_n["entregado_hoy"], L("Entregados en la brigada", "Given out at the brigade")),
           (pas_n["presento_previo"], L("Presentaron su pasaporte", "Showed their passport")),
           (pas_n["tiene_no_trajo"], L("Lo tienen, no lo trajeron", "Have it, didn't bring it")),
           (pas_n["no_recibio"], L("Sin pasaporte", "Without passport"))], clase="teal", primero=2)
@@ -1074,6 +1099,9 @@ if n_cron:
                     vacio=L("Todos los pacientes crónicos tienen pasaporte.", "All chronic patients have a passport."))
         nota(L(f"<b>{docs_otros} de {n_cron}</b> ({pct(docs_otros, n_cron)}) presentaron documentos de otros prestadores de salud.",
                f"<b>{docs_otros} of {n_cron}</b> ({pct(docs_otros, n_cron)}) showed records from other health providers."), "mg-teal")
+    if MODO_FINAL:
+        nota(L("El Pasaporte de Salud solo se registró en la brigada de Villatina (Medellín, 4 de diciembre).",
+               "The Health Passport was only recorded at the Villatina brigade (Medellín, December 4)."), "mg-info")
     nota(L("Pacientes únicos con algún diagnóstico crónico (o control de enfermedad crónica) en la consulta médica. "
            "Si un paciente tuvo varias consultas, cuenta una vez con su mejor situación. Usa el filtro «Día de la brigada» para ver solo hoy.",
            "Unique patients with a chronic diagnosis (or chronic disease follow-up) in the medical consultation. "
@@ -1290,7 +1318,7 @@ tabla([L("Indicador", "Indicator"), L("Valor", "Value"), L("Denominador", "Denom
       [[a, miles(b), c if isinstance(c, str) else miles(c), d] for a, b, c, d in ind])
 
 st.markdown(f"""<div class='mg-footer'>
-  <span>MedGlobal · RMM Brigada de Salud Medellín y Bello · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
-  <span>{L('Generado automáticamente desde Kobo', 'Auto-generated from Kobo data')} ·
+  <span>MedGlobal · {L('Brigadas de Salud Remedios, Bello y Medellín', 'Health Brigades Remedios, Bello and Medellín') if MODO_FINAL else 'RMM Brigada de Salud Medellín y Bello'} · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
+  <span>{(L('Base final de Kobo', 'Final Kobo database') if MODO_FINAL else L('Generado automáticamente desde Kobo', 'Auto-generated from Kobo data'))} ·
         {L('Versión pública — sin datos personales', 'Public version — no personal data') if VERSION_PUBLICA else L('Uso interno · Confidencial', 'Internal use · Confidential')}</span>
 </div>""", unsafe_allow_html=True)

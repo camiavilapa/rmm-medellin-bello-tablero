@@ -1,3 +1,28 @@
+# Informe final · Brigadas de Salud Remedios, Bello y Medellín (30 nov – 4 dic 2026)
+
+Esta versión del tablero **ya no lee Kobo**: muestra la base final de la semana, guardada en `datos_finales.csv.gz`.
+Une la brigada ENLAZA de Remedios (30 nov, 1 y 2 dic) con la brigada RMM de Bello (3 dic) y Medellín (4 dic).
+Mientras ese archivo esté en el repositorio, el tablero funciona en **modo informe final** y no usa los Secrets.
+
+| Archivo nuevo o cambiado | Para qué sirve |
+|---|---|
+| `app.py` | Tablero con el modo «informe final» |
+| `datos_finales.csv.gz` | Base unificada **sin datos personales**: sin nombres, documentos, teléfonos, fechas de nacimiento ni textos libres. La clave del paciente está cifrada y el equipo aparece con códigos (p01, p02…) |
+| `formulario.xlsx` | Formulario RMM Medellín y Bello (con Pasaporte de Salud) |
+| `formulario_enlaza.xlsx` | Formulario ENLAZA de Remedios |
+
+**Ajuste aplicado a la base:** 9 atenciones de psicología del 3 de diciembre en Bello se habían digitado por error en el formulario de ENLAZA; en el tablero se asignaron a Bello.
+**Errores de digitación del documento:** 58 registros clínicos cuyo documento difería en 1 o 2 dígitos de una admisión del mismo municipio se vincularon a esa admisión (lista en `Correcciones_documentos_brigadas_semana.xlsx`, que **no** se sube a GitHub porque tiene documentos).
+
+### Actualizar el tablero en el mismo enlace
+
+1. **Primero deja el repositorio privado** (GitHub → Settings → Danger Zone → Change visibility → Make private). Aunque la base no tiene datos personales, son registros de salud individuales.
+2. En el repositorio: **Add file → Upload files** y arrastra `app.py`, `datos_finales.csv.gz`, `formulario.xlsx` y `formulario_enlaza.xlsx`. **Commit changes**.
+3. En Streamlit la app se actualiza sola en 1–2 minutos (si no, **⋮ → Reboot app**). No hay que cambiar los Secrets.
+4. Para volver al modo en vivo con Kobo, basta con borrar `datos_finales.csv.gz` del repositorio.
+
+---
+
 # Tablero RMM MedGlobal · Brigada de Salud Medellín y Bello 2026
 
 Tablero de monitoreo en tiempo real de la brigada de salud de MedGlobal en **Bello (Nueva Jerusalén, 3 de diciembre)** y **Medellín (Villatina, 4 de diciembre)**.
